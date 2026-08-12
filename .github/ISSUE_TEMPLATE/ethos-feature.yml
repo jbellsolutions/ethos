@@ -1,0 +1,69 @@
+name: Ethos feature proposal
+description: Propose a scoped feature for the open autonomous-agent workspace.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping build Ethos. Review ETHOS.md, ROADMAP.md, and CONTRIBUTING_ETHOS.md first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user or operator problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe observable behavior, not only implementation details.
+    validations:
+      required: true
+  - type: dropdown
+    id: track
+    attributes:
+      label: Roadmap track
+      options:
+        - Computer provider contract
+        - Orgo adapter
+        - Hermes harness
+        - Super Browser policy
+        - Agent computer UI
+        - Security and operations
+        - Provider diversity
+        - Documentation and community
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Acceptance evidence
+      description: What tests, artifacts, screenshots, identifiers, or read-back checks prove completion?
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security, permissions, and cost
+      description: Identify credentials, external writes, approval boundaries, provider costs, and teardown concerns.
+    validations:
+      required: true
+  - type: textarea
+    id: upstream
+    attributes:
+      label: Upstream impact
+      description: Which inherited Buzz files or contracts change? Could any part be contributed to block/buzz?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Contributor checks
+      options:
+        - label: I searched existing issues and pull requests.
+          required: true
+        - label: I distinguished existing capabilities from proposed work.
+          required: true
+        - label: I will not include credentials or real private data.
+          required: true
