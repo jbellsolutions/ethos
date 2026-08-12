@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Ethos architecture discussion
+    url: https://github.com/jbellsolutions/ethos/discussions
+    about: Discuss open-ended product and architecture questions before scoping an issue.
+  - name: Upstream Buzz issues
+    url: https://github.com/block/buzz/issues
+    about: Report issues that reproduce in unmodified upstream Buzz.

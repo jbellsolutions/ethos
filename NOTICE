@@ -1,0 +1,15 @@
+Ethos
+
+Ethos is a derivative work of Buzz (https://github.com/block/buzz), originally
+published by Block, Inc. and contributors under the Apache License, Version 2.0.
+The complete Git history is retained in this fork.
+
+Ethos-specific documentation, integration code, and other modifications are
+Copyright 2026 the Ethos contributors and are licensed under the Apache License,
+Version 2.0.
+
+"Buzz" and other names associated with the upstream project may be trademarks
+of their respective owners. "Grok" and "Grok Bot" are associated with xAI.
+"Orgo" is associated with Orgo, Inc. "Hermes Agent" is associated with Nous
+Research. Reference to these projects or companies describes compatibility or
+architectural context and does not imply affiliation or endorsement.
