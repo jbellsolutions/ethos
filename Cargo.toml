@@ -29,6 +29,7 @@ members = [
     "crates/buzz-dev-mcp",
     "crates/buzz-voice",
     "crates/buzz-backend-kubernetes",
+    "crates/buzz-computer-provider",
     "crates/buzz-datastore-tracing",
     "examples/countdown-bot",
 ]

@@ -999,6 +999,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "buzz-computer-provider"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "buzz-conformance"
 version = "0.1.0"
 dependencies = [

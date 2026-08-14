@@ -1,0 +1,10 @@
+{
+  "ok": true,
+  "computer_id": "cmp_mock_000001",
+  "agent_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "status": "running",
+  "provider": "mock",
+  "created_at": "2026-01-01T00:00:00+00:00",
+  "updated_at": "2026-01-01T00:00:00+00:00",
+  "connect_url": "https://mock.invalid/takeover/cmp_mock_000001"
+}
