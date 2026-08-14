@@ -21,12 +21,12 @@ The roadmap is organized by dependencies and evidence, not dates. “Complete”
 
 **Dependency:** Existing Buzz remote-agent/provider protocol inspection.
 
-- ⬜ Architecture decision record comparing extension versus new contract
-- ⬜ Capability schema
-- ⬜ Lifecycle operation schema
-- ⬜ Error and retry taxonomy
-- ⬜ Evidence, usage, and cost event schema
-- ⬜ Secret-reference rules
+- 🟡 Architecture decision record comparing extension versus new contract — [ADR-0001](docs/decisions/ADR-0001-computer-provider-contract-shape.md)
+- 🟡 Capability schema — [docs/computer-provider.md](docs/computer-provider.md#capability-negotiation)
+- 🟡 Lifecycle operation schema — [docs/computer-provider.md](docs/computer-provider.md#operations)
+- 🟡 Error and retry taxonomy — [docs/computer-provider.md](docs/computer-provider.md#errors)
+- 🟡 Evidence, usage, and cost event schema — [docs/computer-provider.md](docs/computer-provider.md#evidence-usage-and-cost-event-schema)
+- 🟡 Secret-reference rules — [docs/computer-provider.md](docs/computer-provider.md#secret-reference-rules)
 - ⬜ Mock provider
 - ⬜ Provider conformance test suite
 
