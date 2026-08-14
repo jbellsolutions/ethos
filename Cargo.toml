@@ -30,6 +30,7 @@ members = [
     "crates/buzz-voice",
     "crates/buzz-backend-kubernetes",
     "crates/buzz-computer-provider",
+    "crates/ethos-computer",
     "crates/buzz-datastore-tracing",
     "examples/countdown-bot",
 ]
