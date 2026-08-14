@@ -98,6 +98,7 @@ Example shape only:
 
 ```dotenv
 ORGO_API_KEY=[set outside Git]
+ORGO_WORKSPACE_ID=[your Orgo workspace UUID]
 ORGO_COMPUTER_ID=[assigned computer]
 ORGO_API_BASE_URL=https://www.orgo.ai/api
 ETHOS_COMPUTER_ALLOW_EXEC=false

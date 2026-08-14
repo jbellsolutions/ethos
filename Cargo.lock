@@ -2800,6 +2800,7 @@ name = "ethos-computer"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.22.1",
  "buzz-computer-provider",
  "chrono",
  "reqwest 0.13.4",
@@ -2810,6 +2811,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "tokio",
+ "url",
 ]
 
 [[package]]

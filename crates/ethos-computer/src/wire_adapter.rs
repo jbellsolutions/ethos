@@ -6,14 +6,15 @@
 //! concept), matching the mock provider's pattern so the same conformance
 //! fixtures can exercise both implementations.
 
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use buzz_computer_provider::wire::{
     error_response, validate_no_plaintext_secrets, ComputerResponse, ComputerStatus, ErrorClass,
-    ExecResponse, InfoResponse, Request, Response, ScreenshotResponse, TransferResponse,
-    UsageResponse, PROTOCOL_VERSION,
+    ExecResponse, InfoResponse, Request, Response, ScreenshotResponse, PROTOCOL_VERSION,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use url::Url;
 
 const PROVIDER_NAME: &str = "orgo";
 
@@ -29,6 +30,8 @@ struct ComputerRecord {
     agent_identity: String,
     orgo_id: String, // Orgo's internal computer ID
     status: ComputerStatus,
+    #[serde(default)]
+    connect_url: Option<String>,
     created_at: String,
     updated_at: String,
 }
@@ -69,8 +72,7 @@ fn save_state(state: &OrgoState) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::write(&path, contents)
-        .map_err(|e| format!("could not write state file {path:?}: {e}"))
+    std::fs::write(&path, contents).map_err(|e| format!("could not write state file {path:?}: {e}"))
 }
 
 // ---------------------------------------------------------------------------
@@ -85,8 +87,11 @@ struct OrgoClient {
 
 impl OrgoClient {
     fn from_env() -> Result<Self, String> {
-        let api_key = std::env::var("ORGO_API_KEY")
-            .map_err(|_| "ORGO_API_KEY is not set".to_string())?;
+        let api_key =
+            std::env::var("ORGO_API_KEY").map_err(|_| "ORGO_API_KEY is not set".to_string())?;
+        if api_key.trim().is_empty() {
+            return Err("ORGO_API_KEY is empty".to_string());
+        }
         let api_base_url = std::env::var("ORGO_API_BASE_URL")
             .unwrap_or_else(|_| "https://www.orgo.ai/api".to_string())
             .trim_end_matches('/')
@@ -155,7 +160,7 @@ impl OrgoClient {
         Ok(())
     }
 
-    async fn screenshot(&self, orgo_id: &str) -> Result<String, String> {
+    async fn screenshot(&self, orgo_id: &str) -> Result<(String, String), String> {
         let url = self.path(&format!("/computers/{orgo_id}/screenshot"));
         let resp = self
             .client
@@ -175,10 +180,39 @@ impl OrgoClient {
             .json()
             .await
             .map_err(|e| format!("GET {url}: decode error: {e}"))?;
-        Ok(sr.image)
+        let base_url = Url::parse(&self.api_base_url)
+            .map_err(|e| format!("invalid Orgo API base URL: {e}"))?;
+        let image_url = Url::parse(&sr.image)
+            .or_else(|_| base_url.join(&sr.image))
+            .map_err(|e| format!("invalid screenshot URL: {e}"))?;
+        if image_url.scheme() != "https" {
+            return Err("Orgo screenshot URL must use HTTPS".to_string());
+        }
+        let image_resp = self
+            .client
+            .get(image_url.as_str())
+            .send()
+            .await
+            .map_err(|e| format!("GET {image_url}: {e}"))?;
+        if !image_resp.status().is_success() {
+            return Err(format!("GET {image_url}: HTTP {}", image_resp.status()));
+        }
+        let mime_type = image_resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.split(';').next())
+            .filter(|value| value.starts_with("image/"))
+            .unwrap_or("image/png")
+            .to_string();
+        let bytes = image_resp
+            .bytes()
+            .await
+            .map_err(|e| format!("GET {image_url}: read error: {e}"))?;
+        Ok((mime_type, BASE64.encode(bytes)))
     }
 
-    async fn exec(&self, orgo_id: &str, command: &str) -> Result<String, String> {
+    async fn exec(&self, orgo_id: &str, command: &str) -> Result<(String, i32), String> {
         let url = self.path(&format!("/computers/{orgo_id}/bash"));
         #[derive(Serialize)]
         struct Br<'a> {
@@ -198,12 +232,14 @@ impl OrgoClient {
         #[derive(Deserialize)]
         struct BrOut {
             output: String,
+            #[serde(default)]
+            exit_code: i32,
         }
         let out: BrOut = resp
             .json()
             .await
             .map_err(|e| format!("POST {url}: decode error: {e}"))?;
-        Ok(out.output)
+        Ok((out.output, out.exit_code))
     }
 
     async fn destroy(&self, orgo_id: &str) -> Result<(), String> {
@@ -227,21 +263,9 @@ impl OrgoClient {
 struct OrgoComputer {
     id: String,
     #[serde(default)]
-    name: String,
-    #[serde(default)]
     status: String,
     #[serde(default)]
-    os: String,
-    #[serde(default)]
-    ram: u32,
-    #[serde(default)]
-    cpu: u32,
-    #[serde(default)]
-    url: Option<String>,
-    #[serde(default)]
     connection_url: Option<String>,
-    #[serde(default)]
-    vnc_password: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -315,9 +339,22 @@ fn computer_response(record: &ComputerRecord) -> Response {
         provider: PROVIDER_NAME.to_string(),
         created_at: record.created_at.clone(),
         updated_at: record.updated_at.clone(),
-        connect_url: matches!(record.status, ComputerStatus::Running)
-            .then(|| format!("https://orgo.ai/computers/{}", record.orgo_id)),
+        connect_url: record.connect_url.clone(),
     })
+}
+
+fn orgo_workspace_id() -> Result<String, String> {
+    std::env::var("ORGO_WORKSPACE_ID")
+        .map_err(|_| {
+            "ORGO_WORKSPACE_ID is not set; provision requires an Orgo workspace UUID".to_string()
+        })
+        .and_then(|value| {
+            if value.trim().is_empty() {
+                Err("ORGO_WORKSPACE_ID is empty".to_string())
+            } else {
+                Ok(value)
+            }
+        })
 }
 
 fn find_owned<'a>(
@@ -481,7 +518,10 @@ async fn dispatch(
             };
 
             let payload = CreateComputer {
-                workspace_id: req.agent_identity.clone(),
+                workspace_id: match orgo_workspace_id() {
+                    Ok(workspace_id) => workspace_id,
+                    Err(message) => return err(ErrorClass::InvalidRequest, message),
+                },
                 name: req.template.clone(),
                 os: "linux".to_string(),
                 ram: 4,
@@ -498,6 +538,7 @@ async fn dispatch(
                         agent_identity: req.agent_identity.clone(),
                         orgo_id: oc.id,
                         status: orgo_status_to_wire(&oc.status),
+                        connect_url: oc.connection_url,
                         created_at: ts.clone(),
                         updated_at: ts,
                     };
@@ -578,6 +619,7 @@ async fn dispatch(
                         Ok(oc) => {
                             let mut updated = record.clone();
                             updated.status = orgo_status_to_wire(&oc.status);
+                            updated.connect_url = oc.connection_url;
                             updated.updated_at = now();
                             state
                                 .computers
@@ -599,13 +641,15 @@ async fn dispatch(
                         Err(e) => return e,
                     };
                     match c.screenshot(&record.orgo_id).await {
-                        Ok(image) => to_json(&Response::Screenshot(ScreenshotResponse {
-                            ok: true,
-                            computer_id: record.computer_id.clone(),
-                            captured_at: now(),
-                            mime_type: "image/png".to_string(),
-                            image_base64: image,
-                        })),
+                        Ok((mime_type, image_base64)) => {
+                            to_json(&Response::Screenshot(ScreenshotResponse {
+                                ok: true,
+                                computer_id: record.computer_id.clone(),
+                                captured_at: now(),
+                                mime_type,
+                                image_base64,
+                            }))
+                        }
                         Err(e) => err(ErrorClass::Internal, e),
                     }
                 }
@@ -624,6 +668,7 @@ async fn dispatch(
                         Ok(oc) => {
                             let mut updated = record.clone();
                             updated.status = orgo_status_to_wire(&oc.status);
+                            updated.connect_url = oc.connection_url;
                             updated.updated_at = now();
                             state
                                 .computers
@@ -656,10 +701,10 @@ async fn dispatch(
                         Err(e) => return e,
                     };
                     match c.exec(&record.orgo_id, &req.command).await {
-                        Ok(output) => to_json(&Response::Exec(ExecResponse {
+                        Ok((output, exit_code)) => to_json(&Response::Exec(ExecResponse {
                             ok: true,
                             computer_id: record.computer_id.clone(),
-                            exit_code: 0,
+                            exit_code,
                             stdout: output,
                             stderr: String::new(),
                             duration_ms: 0,
@@ -747,6 +792,8 @@ async fn lifecycle_transition(
                     Ok(()) => {
                         let mut updated = record.clone();
                         updated.status = target;
+                        updated.connect_url =
+                            updated.connect_url.or_else(|| record.connect_url.clone());
                         updated.updated_at = now();
                         state
                             .computers
@@ -761,6 +808,7 @@ async fn lifecycle_transition(
                         Ok(oc) => {
                             let mut updated = record.clone();
                             updated.status = orgo_status_to_wire(&oc.status);
+                            updated.connect_url = oc.connection_url;
                             updated.updated_at = now();
                             state
                                 .computers

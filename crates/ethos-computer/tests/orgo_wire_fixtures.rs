@@ -9,7 +9,7 @@
 
 use serde_json::Value;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 fn orgo_binary() -> PathBuf {
@@ -107,7 +107,7 @@ fn info_returns_provider_metadata() {
     assert_eq!(response["ok"], true);
     assert_eq!(response["protocol_version"], 1);
     assert_eq!(response["name"], "orgo");
-    assert!(response["capabilities"].as_array().unwrap().len() > 0);
+    assert!(!response["capabilities"].as_array().unwrap().is_empty());
     assert!(response["config_schema"].is_object());
 }
 
