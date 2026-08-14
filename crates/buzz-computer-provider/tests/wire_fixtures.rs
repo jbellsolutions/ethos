@@ -178,6 +178,19 @@ fn provision_rejects_a_plaintext_value_under_a_ref_suffixed_key() {
     );
 }
 
+/// Any op other than `info` actually needs the state backend, so this is
+/// what the two panic regressions below probe with — `info` bypasses
+/// `state::load`/`state::save` entirely (see `info_works_with_no_state_backend_configured`)
+/// and would pass even while the state backend is broken, proving nothing
+/// about the panic these tests exist to catch.
+fn stateful_probe_request() -> Value {
+    serde_json::json!({
+        "op": "status",
+        "computer_id": "cmp_probe",
+        "agent_identity": AGENT
+    })
+}
+
 /// Regression for a review finding on PR #8: `state::load`/`state::save`
 /// used to `panic!` on a missing `BUZZ_COMPUTER_MOCK_STATE` or a corrupt
 /// state file, which aborts the process with an unspecified exit code and
@@ -185,7 +198,7 @@ fn provision_rejects_a_plaintext_value_under_a_ref_suffixed_key() {
 /// reserved for "stdin was unreadable," not "the state backend is down."
 #[test]
 fn missing_state_env_produces_a_response_not_a_panic() {
-    let (response, code) = run_binary_raw(&serde_json::json!({ "op": "info" }), |cmd| {
+    let (response, code) = run_binary_raw(&stateful_probe_request(), |cmd| {
         cmd.env_remove("BUZZ_COMPUTER_MOCK_STATE");
     });
     assert_eq!(
@@ -207,7 +220,7 @@ fn corrupt_state_file_produces_a_response_not_a_panic() {
     let state_path = dir.join("state.json");
     std::fs::write(&state_path, b"this is not json").unwrap();
 
-    let (response, code) = run_binary_raw(&serde_json::json!({ "op": "info" }), |cmd| {
+    let (response, code) = run_binary_raw(&stateful_probe_request(), |cmd| {
         cmd.env("BUZZ_COMPUTER_MOCK_STATE", &state_path);
     });
     assert_eq!(
@@ -216,6 +229,28 @@ fn corrupt_state_file_produces_a_response_not_a_panic() {
     );
     assert_eq!(response["ok"], false);
     assert_eq!(response["error_class"], "internal");
+}
+
+/// Regression for a review finding on PR #8: the fix above (route state
+/// failures through a response instead of a panic) initially loaded state
+/// for *every* op including `info`, which turned "no state backend
+/// configured yet" into an `internal` error for discovery too. `info` must
+/// stay pure — spec §Discovery says it is "always available," and a caller
+/// has to be able to ask "what can you do?" before it has provisioned any
+/// state backend at all (mirrors the existing remote-agent provider's own
+/// `info`, which needs no cluster connection).
+#[test]
+fn info_works_with_no_state_backend_configured() {
+    let (response, code) = run_binary_raw(&serde_json::json!({ "op": "info" }), |cmd| {
+        cmd.env_remove("BUZZ_COMPUTER_MOCK_STATE");
+    });
+    assert_eq!(code, 0);
+    assert_eq!(
+        response["ok"], true,
+        "info must not depend on a configured state backend: {response}"
+    );
+    assert_eq!(response["protocol_version"], 1);
+    assert_eq!(response["name"], "mock");
 }
 
 /// The full lifecycle a real caller drives: provision, start (no-op — it's

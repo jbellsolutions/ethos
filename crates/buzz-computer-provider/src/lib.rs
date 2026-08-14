@@ -24,6 +24,15 @@ fn to_error_json(class: wire::ErrorClass, message: impl Into<String>) -> String 
 /// `error_class: internal`, not a crash — see the module doc on
 /// `state::load`/`state::save` for why that distinction is part of the
 /// contract, not an implementation detail.
+///
+/// `info` is the one exception to "load state first": it is pure discovery
+/// (`docs/computer-provider.md` §Discovery — "always available"), matching
+/// how the existing remote-agent provider protocol treats its own `info` as
+/// needing no cluster connection. A caller has to be able to ask "what can
+/// you do?" before any state backend is configured at all, so `info` never
+/// touches `state::load`/`state::save` — a scratch, never-persisted
+/// [`state::MockState`] stands in, and `ops::handle` never reads it for this
+/// variant anyway.
 pub fn respond_json(request_json: &str) -> String {
     let request: wire::Request = match serde_json::from_str(request_json) {
         Ok(r) => r,
@@ -34,6 +43,12 @@ pub fn respond_json(request_json: &str) -> String {
             )
         }
     };
+
+    if matches!(request, wire::Request::Info) {
+        let mut scratch = state::MockState::default();
+        return ops::handle(&mut scratch, &request, request_json);
+    }
+
     let mut state = match state::load() {
         Ok(s) => s,
         Err(e) => return to_error_json(wire::ErrorClass::Internal, e),
