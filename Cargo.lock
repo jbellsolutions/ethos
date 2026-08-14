@@ -2796,6 +2796,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ethos-computer"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "buzz-computer-provider",
+ "chrono",
+ "reqwest 0.13.4",
+ "rmcp",
+ "rustls",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+]
+
+[[package]]
 name = "euclid"
 version = "0.22.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"

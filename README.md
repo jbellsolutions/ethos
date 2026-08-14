@@ -68,7 +68,8 @@ Ethos keeps that foundation and follows upstream rather than rewriting it. We ar
 | MCP-enabled agent runtime | Available |
 | Remote-agent/Kubernetes provider model | Available upstream |
 | Ethos product specification | Available in this fork |
-| Orgo computer-provider adapter | Planned / help wanted |
+| Provider-neutral computer contract + Orgo REST adapter | Available in `ethos-computer` |
+| Hermes MCP bridge for an assigned computer | Available in `ethos-computer-mcp` |
 | Hermes default harness package | Planned / help wanted |
 | Super Browser routing integration | Planned / help wanted |
 | Agent computer panel and human takeover | Planned / help wanted |
@@ -102,8 +103,8 @@ git merge upstream/main
 
 ## First collaboration tracks
 
-1. **Computer provider contract** — define a stable interface for provisioning, controlling, and retiring agent computers.
-2. **Orgo adapter** — assign or clone a persistent Orgo computer for a Buzz agent identity.
+1. **Computer provider contract** — extend the stable interface with policy, evidence, and provider conformance fixtures.
+2. **Orgo adapter** — wire the shipped adapter into the Desktop/relay assignment and human-takeover surfaces.
 3. **Hermes harness** — package Hermes as the recommended ACP runtime while preserving other harnesses.
 4. **Super Browser policy** — route between direct APIs, the assigned computer's browser, and optional browser fleets.
 5. **Computer UI** — status, screenshot, takeover, lifecycle controls, cost, and evidence on each agent profile.
