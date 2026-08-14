@@ -86,6 +86,24 @@ struct OrgoClient {
 }
 
 impl OrgoClient {
+    async fn http_error(response: reqwest::Response, operation: &str) -> String {
+        let status = response.status();
+        let code = response
+            .json::<serde_json::Value>()
+            .await
+            .ok()
+            .and_then(|body| {
+                body.get("code")
+                    .or_else(|| body.get("error_code"))
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned)
+            });
+        match code {
+            Some(code) => format!("{operation}: HTTP {status} ({code})"),
+            None => format!("{operation}: HTTP {status}"),
+        }
+    }
+
     fn from_env() -> Result<Self, String> {
         let api_key =
             std::env::var("ORGO_API_KEY").map_err(|_| "ORGO_API_KEY is not set".to_string())?;
@@ -120,7 +138,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("GET {url}: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("GET {url}: HTTP {}", resp.status()));
+            return Err(Self::http_error(resp, &format!("GET {url}")).await);
         }
         resp.json::<OrgoComputer>()
             .await
@@ -138,7 +156,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("POST {url}: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("POST {url}: HTTP {}", resp.status()));
+            return Err(Self::http_error(resp, &format!("POST {url}")).await);
         }
         resp.json::<OrgoComputer>()
             .await
@@ -155,7 +173,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("POST {url}: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("POST {url}: HTTP {}", resp.status()));
+            return Err(Self::http_error(resp, &format!("POST {url}")).await);
         }
         Ok(())
     }
@@ -170,7 +188,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("GET {url}: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("GET {url}: HTTP {}", resp.status()));
+            return Err(Self::http_error(resp, &format!("GET {url}")).await);
         }
         #[derive(Deserialize)]
         struct Sr {
@@ -195,7 +213,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("GET {image_url}: {e}"))?;
         if !image_resp.status().is_success() {
-            return Err(format!("GET {image_url}: HTTP {}", image_resp.status()));
+            return Err(Self::http_error(image_resp, &format!("GET {image_url}")).await);
         }
         let mime_type = image_resp
             .headers()
@@ -227,7 +245,7 @@ impl OrgoClient {
             .await
             .map_err(|e| format!("POST {url}: {e}"))?;
         if !resp.status().is_success() {
-            return Err(format!("POST {url}: HTTP {}", resp.status()));
+            return Err(Self::http_error(resp, &format!("POST {url}")).await);
         }
         #[derive(Deserialize)]
         struct BrOut {
@@ -254,7 +272,7 @@ impl OrgoClient {
         if resp.status() == reqwest::StatusCode::NOT_FOUND || resp.status().is_success() {
             Ok(())
         } else {
-            Err(format!("DELETE {url}: HTTP {}", resp.status()))
+            Err(Self::http_error(resp, &format!("DELETE {url}")).await)
         }
     }
 }
@@ -328,6 +346,26 @@ fn to_json(response: &Response) -> String {
 
 fn err(class: ErrorClass, msg: impl Into<String>) -> String {
     to_json(&error_response(class, msg))
+}
+
+fn orgo_error_class(message: &str) -> ErrorClass {
+    if message.contains("UPGRADE_REQUIRED") || message.contains("plan limit") {
+        ErrorClass::QuotaExceeded
+    } else if message.contains("HTTP 401") || message.contains("HTTP 403") {
+        ErrorClass::Unauthorized
+    } else if message.contains("HTTP 404") {
+        ErrorClass::NotFound
+    } else if message.contains("HTTP 409") {
+        ErrorClass::Conflict
+    } else if message.contains("HTTP 400") || message.contains("HTTP 422") {
+        ErrorClass::InvalidRequest
+    } else {
+        ErrorClass::Internal
+    }
+}
+
+fn orgo_err(message: String) -> String {
+    err(orgo_error_class(&message), message)
 }
 
 fn computer_response(record: &ComputerRecord) -> Response {
@@ -553,7 +591,7 @@ async fn dispatch(
                     );
                     response_json
                 }
-                Err(e) => err(ErrorClass::Internal, e),
+                Err(e) => orgo_err(e),
             }
         }
 
@@ -626,7 +664,7 @@ async fn dispatch(
                                 .insert(reference.computer_id.clone(), updated.clone());
                             to_json(&computer_response(&updated))
                         }
-                        Err(e) => err(ErrorClass::Internal, e),
+                        Err(e) => orgo_err(e),
                     }
                 }
             }
@@ -650,7 +688,7 @@ async fn dispatch(
                                 image_base64,
                             }))
                         }
-                        Err(e) => err(ErrorClass::Internal, e),
+                        Err(e) => orgo_err(e),
                     }
                 }
             }
@@ -675,7 +713,7 @@ async fn dispatch(
                                 .insert(reference.computer_id.clone(), updated.clone());
                             to_json(&computer_response(&updated))
                         }
-                        Err(e) => err(ErrorClass::Internal, e),
+                        Err(e) => orgo_err(e),
                     }
                 }
             }
@@ -709,7 +747,7 @@ async fn dispatch(
                             stderr: String::new(),
                             duration_ms: 0,
                         })),
-                        Err(e) => err(ErrorClass::Internal, e),
+                        Err(e) => orgo_err(e),
                     }
                 }
             };
@@ -800,7 +838,7 @@ async fn lifecycle_transition(
                             .insert(reference.computer_id.clone(), updated.clone());
                         to_json(&computer_response(&updated))
                     }
-                    Err(e) => err(ErrorClass::Internal, e),
+                    Err(e) => orgo_err(e),
                 }
             } else {
                 match c.lifecycle_action(&orgo_id, op).await {
@@ -815,9 +853,9 @@ async fn lifecycle_transition(
                                 .insert(reference.computer_id.clone(), updated.clone());
                             to_json(&computer_response(&updated))
                         }
-                        Err(e) => err(ErrorClass::Internal, e),
+                        Err(e) => orgo_err(e),
                     },
-                    Err(e) => err(ErrorClass::Internal, e),
+                    Err(e) => orgo_err(e),
                 }
             }
         }
@@ -831,4 +869,42 @@ async fn lifecycle_transition(
         &response_json,
     );
     response_json
+}
+
+#[cfg(test)]
+mod wire_error_tests {
+    use super::orgo_error_class;
+    use buzz_computer_provider::wire::ErrorClass;
+
+    #[test]
+    fn upgrade_required_is_terminal_quota_failure() {
+        assert_eq!(
+            orgo_error_class("POST /computers: HTTP 403 (UPGRADE_REQUIRED)"),
+            ErrorClass::QuotaExceeded
+        );
+    }
+
+    #[test]
+    fn ordinary_forbidden_is_unauthorized() {
+        assert_eq!(
+            orgo_error_class("GET /computers/id: HTTP 403"),
+            ErrorClass::Unauthorized
+        );
+    }
+
+    #[test]
+    fn provider_statuses_map_to_wire_classes() {
+        assert_eq!(
+            orgo_error_class("GET /computers/id: HTTP 404"),
+            ErrorClass::NotFound
+        );
+        assert_eq!(
+            orgo_error_class("POST /computers: HTTP 409"),
+            ErrorClass::Conflict
+        );
+        assert_eq!(
+            orgo_error_class("POST /computers: HTTP 422"),
+            ErrorClass::InvalidRequest
+        );
+    }
 }
