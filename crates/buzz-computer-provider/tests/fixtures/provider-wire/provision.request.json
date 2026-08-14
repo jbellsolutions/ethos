@@ -1,0 +1,5 @@
+{
+  "op": "provision",
+  "agent_identity": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "template": "mock-default-desktop"
+}

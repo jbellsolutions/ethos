@@ -1,0 +1,28 @@
+{
+  "ok": true,
+  "protocol_version": 1,
+  "name": "mock",
+  "capabilities": [
+    "provision",
+    "assign",
+    "start",
+    "stop",
+    "restart",
+    "status",
+    "screenshot",
+    "connect",
+    "exec",
+    "upload",
+    "download",
+    "clone",
+    "destroy",
+    "usage"
+  ],
+  "config_schema": {
+    "type": "object",
+    "required": ["template"],
+    "properties": {
+      "template": { "type": "string", "default": "mock-default-desktop" }
+    }
+  }
+}

@@ -21,16 +21,16 @@ The roadmap is organized by dependencies and evidence, not dates. “Complete”
 
 **Dependency:** Existing Buzz remote-agent/provider protocol inspection.
 
-- ⬜ Architecture decision record comparing extension versus new contract
-- ⬜ Capability schema
-- ⬜ Lifecycle operation schema
-- ⬜ Error and retry taxonomy
-- ⬜ Evidence, usage, and cost event schema
-- ⬜ Secret-reference rules
-- ⬜ Mock provider
-- ⬜ Provider conformance test suite
+- ✅ Architecture decision record comparing extension versus new contract ([ADR 0001](docs/adr/0001-computer-provider-contract.md))
+- ✅ Capability schema ([docs/computer-provider.md](docs/computer-provider.md#capability-negotiation))
+- ✅ Lifecycle operation schema ([docs/computer-provider.md](docs/computer-provider.md#lifecycle-operations))
+- ✅ Error and retry taxonomy ([docs/computer-provider.md](docs/computer-provider.md#error-taxonomy))
+- ✅ Evidence, usage, and cost event schema ([docs/computer-provider.md](docs/computer-provider.md#evidence-usage-and-cost-events)) — bridging into Buzz workspace events themselves stays 🔴 aspirational, tracked under Milestone C's approval event bridge
+- ✅ Secret-reference rules ([docs/computer-provider.md](docs/computer-provider.md#secret-reference-rule), enforced in code by `validate_no_plaintext_secrets`)
+- ✅ Mock provider (`crates/buzz-computer-provider`, binary `buzz-computer-mock`)
+- ✅ Provider conformance test suite (`crates/buzz-computer-provider/tests/wire_fixtures.rs`, 13 cases against the built binary)
 
-**Acceptance evidence:** Two provider implementations, including the mock, pass the same lifecycle and failure-path fixtures.
+**Acceptance evidence:** Two provider implementations, including the mock, pass the same lifecycle and failure-path fixtures. The mock passes the full suite; a second implementation (the Orgo adapter, [issue #3](https://github.com/jbellsolutions/ethos/issues/3)) is in progress in parallel and this milestone is not complete until it also passes.
 
 ## Milestone B — Orgo computer provider
 
