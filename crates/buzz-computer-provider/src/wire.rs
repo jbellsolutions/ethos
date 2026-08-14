@@ -294,11 +294,18 @@ pub fn error_response(error_class: ErrorClass, error: impl Into<String>) -> Resp
 }
 
 /// Keys that carry credentials MUST reference a secret store rather than
-/// embed a value (spec §Secret-reference rule). Suffix-based, not an
-/// allowlist of exact keys, because a provider's `config_schema` is free to
-/// name its own fields (e.g. `orgo_api_key_ref`) as long as the raw form is
-/// still rejected.
-const SECRET_KEY_SUFFIXES: &[&str] = &["_key", "_token", "_secret", "_password"];
+/// embed a value (spec §Secret-reference rule). Substring, not suffix: a
+/// suffix-only check (`_key`, `_token`, ...) misses exactly the field names
+/// the spec's own example encourages, like `orgo_api_key_ref` — the `_ref`
+/// suffix is what marks a field as *allowed* to hold a live reference, but
+/// nothing stops the value inside it from being plaintext anyway, and a
+/// suffix match on `_key` never even looks at that field. Matching the
+/// marker word anywhere in the key catches `orgo_api_key_ref`,
+/// `api_key`, `ORGO_TOKEN`, etc., at the cost of also flagging incidental
+/// names like `keyboard_layout` — over-flagging a config field is a caller
+/// annoyance; under-flagging a credential is a leak, so this errs toward
+/// the former.
+const SECRET_KEY_MARKERS: &[&str] = &["key", "token", "secret", "password", "credential"];
 const SECRET_REF_PREFIX: &str = "secretref://";
 
 /// Rejects any object field (recursively) whose key looks like a credential
@@ -313,9 +320,9 @@ pub fn validate_no_plaintext_secrets(value: &serde_json::Value) -> Result<(), St
             serde_json::Value::Object(map) => {
                 for (key, v) in map {
                     let lower = key.to_ascii_lowercase();
-                    let looks_secret = SECRET_KEY_SUFFIXES
+                    let looks_secret = SECRET_KEY_MARKERS
                         .iter()
-                        .any(|suffix| lower.ends_with(suffix));
+                        .any(|marker| lower.contains(marker));
                     if looks_secret {
                         let is_ref = v.as_str().is_some_and(|s| s.starts_with(SECRET_REF_PREFIX));
                         if !is_ref {

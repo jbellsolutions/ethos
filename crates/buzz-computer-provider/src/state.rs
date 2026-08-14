@@ -65,31 +65,40 @@ impl MockState {
     }
 }
 
-fn state_path() -> PathBuf {
+/// Every failure path here returns `Err(String)` rather than panicking. A
+/// panic aborts with an unspecified exit code and nothing on stdout, which
+/// breaks the contract's own rule (`docs/computer-provider.md` §Wire shape):
+/// a produced response — even an error one — always exits 0, and exit 1 is
+/// reserved for the one case with no response to produce at all (stdin
+/// unreadable, checked in `main.rs` before either of these is called). A
+/// caller's own state backend can be down or corrupt at any time; that is
+/// exactly what `error_class: internal` communicates, not a crash.
+fn state_path() -> Result<PathBuf, String> {
     std::env::var(STATE_PATH_ENV)
-        .unwrap_or_else(|_| {
-            panic!("{STATE_PATH_ENV} must be set — the mock provider has no other system of record")
+        .map(PathBuf::from)
+        .map_err(|_| {
+            format!(
+                "{STATE_PATH_ENV} must be set — the mock provider has no other system of record"
+            )
         })
-        .into()
 }
 
-pub fn load() -> MockState {
-    let path = state_path();
+pub fn load() -> Result<MockState, String> {
+    let path = state_path()?;
     match std::fs::read_to_string(&path) {
         Ok(contents) => serde_json::from_str(&contents)
-            .unwrap_or_else(|e| panic!("state file {path:?} is not valid mock state: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => MockState::default(),
-        Err(e) => panic!("could not read state file {path:?}: {e}"),
+            .map_err(|e| format!("state file {path:?} is not valid mock state: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(MockState::default()),
+        Err(e) => Err(format!("could not read state file {path:?}: {e}")),
     }
 }
 
-pub fn save(state: &MockState) {
-    let path = state_path();
+pub fn save(state: &MockState) -> Result<(), String> {
+    let path = state_path()?;
     let contents = serde_json::to_string_pretty(state)
         .expect("mock state is plain data and always serializes");
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    std::fs::write(&path, contents)
-        .unwrap_or_else(|e| panic!("could not write state file {path:?}: {e}"));
+    std::fs::write(&path, contents).map_err(|e| format!("could not write state file {path:?}: {e}"))
 }

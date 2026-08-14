@@ -75,6 +75,34 @@ impl Harness {
     }
 }
 
+/// Runs the binary without going through [`Harness`], so a test can leave
+/// `BUZZ_COMPUTER_MOCK_STATE` unset or point it at a deliberately broken
+/// file — the two cases `Harness` always avoids by construction, but which
+/// the spec requires the binary to survive as a normal error response
+/// rather than a panic (docs/computer-provider.md §Wire shape: exit 1 is
+/// reserved for "no response could be produced at all").
+fn run_binary_raw(request: &Value, configure: impl FnOnce(&mut Command)) -> (Value, i32) {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_buzz-computer-mock"));
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+    configure(&mut cmd);
+    let mut child = cmd.spawn().expect("could not run the provider binary");
+    child
+        .stdin
+        .take()
+        .expect("no stdin")
+        .write_all(request.to_string().as_bytes())
+        .expect("could not write the request");
+    let out = child.wait_with_output().expect("provider did not exit");
+    let stdout = String::from_utf8(out.stdout).expect("stdout was not UTF-8");
+    let value: Value = serde_json::from_str(&stdout).unwrap_or_else(|e| {
+        panic!(
+            "{e}: stdout={stdout:?} stderr={:?}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    (value, out.status.code().unwrap_or(-1))
+}
+
 fn read_fixture(name: &str) -> Value {
     let path = fixtures().join(name);
     let contents = std::fs::read_to_string(&path)
@@ -129,6 +157,65 @@ fn provision_accepts_a_secret_reference() {
         response, expected,
         "a secretref:// value must be accepted and produce the same shape as any other provision"
     );
+}
+
+/// Regression for a review finding on PR #8: a suffix-only check on the key
+/// name (`_key`/`_token`/...) never even inspects a field like
+/// `orgo_api_key_ref` — the very name the spec's own example uses for "this
+/// field carries a reference" — because it ends in `_ref`, not `_key`. The
+/// rule has to catch a marker word *anywhere* in the key, not just at the
+/// end, or a plaintext credential can hide behind a `_ref`-suffixed name.
+#[test]
+fn provision_rejects_a_plaintext_value_under_a_ref_suffixed_key() {
+    let harness = Harness::new("secret-ref-suffix-bypass");
+    let request = read_fixture("provision-plaintext-secret-ref-key.request.json");
+    let (response, code) = harness.run(&request);
+    assert_eq!(code, 0);
+    let expected = read_fixture("provision-plaintext-secret-ref-key.response.json");
+    assert_eq!(
+        response, expected,
+        "a plaintext value under a *_ref-suffixed key must still be rejected"
+    );
+}
+
+/// Regression for a review finding on PR #8: `state::load`/`state::save`
+/// used to `panic!` on a missing `BUZZ_COMPUTER_MOCK_STATE` or a corrupt
+/// state file, which aborts the process with an unspecified exit code and
+/// nothing on stdout — violating the contract's own rule that exit 1 is
+/// reserved for "stdin was unreadable," not "the state backend is down."
+#[test]
+fn missing_state_env_produces_a_response_not_a_panic() {
+    let (response, code) = run_binary_raw(&serde_json::json!({ "op": "info" }), |cmd| {
+        cmd.env_remove("BUZZ_COMPUTER_MOCK_STATE");
+    });
+    assert_eq!(
+        code, 0,
+        "a state backend fault is a response, not a process abort"
+    );
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error_class"], "internal");
+}
+
+#[test]
+fn corrupt_state_file_produces_a_response_not_a_panic() {
+    let dir = std::env::temp_dir().join(format!(
+        "buzz-computer-mock-fixtures-corrupt-state-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let state_path = dir.join("state.json");
+    std::fs::write(&state_path, b"this is not json").unwrap();
+
+    let (response, code) = run_binary_raw(&serde_json::json!({ "op": "info" }), |cmd| {
+        cmd.env("BUZZ_COMPUTER_MOCK_STATE", &state_path);
+    });
+    assert_eq!(
+        code, 0,
+        "a corrupt state file is a response, not a process abort"
+    );
+    assert_eq!(response["ok"], false);
+    assert_eq!(response["error_class"], "internal");
 }
 
 /// The full lifecycle a real caller drives: provision, start (no-op — it's
@@ -344,6 +431,7 @@ fn every_response_fixture_is_covered() {
         "info",
         "provision",
         "provision-plaintext-secret",
+        "provision-plaintext-secret-ref-key",
         "provision-secret-ref",
     ];
     let mut on_disk: Vec<String> = std::fs::read_dir(fixtures())

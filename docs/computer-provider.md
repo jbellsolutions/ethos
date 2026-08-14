@@ -136,9 +136,11 @@ itself.
 
 `provider_config` (accepted by `provision`) MUST NOT contain plaintext
 credentials. The v1 mock and any conforming provider reject any
-`provider_config` field whose key ends in `_key`, `_token`, `_secret`, or
-`_password` unless its value starts with `secretref://` — a real value is
-resolved by the provider against its own secret store or control plane, per
+`provider_config` field whose key contains `key`, `token`, `secret`,
+`password`, or `credential` (case-insensitive, anywhere in the name — not
+just as a suffix, so `orgo_api_key_ref` is still caught) unless its value
+starts with `secretref://` — a real value is resolved by the provider
+against its own secret store or control plane, per
 `ETHOS_ARCHITECTURE.md`'s "Secrets belong in a dedicated secret store or
 provider control plane." This is enforced by the contract layer (see
 `buzz-computer-provider::validate_no_plaintext_secrets`), not left as
